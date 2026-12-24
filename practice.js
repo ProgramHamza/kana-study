@@ -11,6 +11,39 @@ const signsOf = text => [...text].filter(c => /[\u3041-\u3096\u30a1-\u30fa\u30fc
 const squash = text => text.toLowerCase().replace(/[^a-z]/g, '');
 const kanjiOf = text => [...text].filter(c => /[\u4e00-\u9fff]/.test(c));
 const KANJI_SETS = { words: KANJI_WORDS, mixed: KANJI_MIXED };
+const MY_WORD_WEIGHT = 5;      // your own words come up more often when mixed with the rest
+const escapeHtml = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// Romaji for words saved in kana or kanji, so they can be asked and checked.
+const ROMAJI = new Map([BASIC, VOICED, COMBINED, EXTRA].flatMap(t => parseRows(t).flat()).filter(Boolean)
+  .map(e => [e.kana, e.spellings[0]]));
+function toRomaji(kana) {
+  const text = kana.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  let out = '';
+  let double = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === 'っ') { double = true; continue; }
+    if (text[i] === 'ー') { out += out.slice(-1); continue; }
+    const pair = ROMAJI.get(text.slice(i, i + 2));
+    let part = pair || ROMAJI.get(text[i]) || text[i];
+    if (pair) i++;
+    if (text[i] === 'ん' && /^[あいうえおやゆよ]/.test(text.slice(i + 1))) part = "n'";
+    out += double ? part[0] + part : part;
+    double = false;
+  }
+  return out;
+}
+
+// Dictionary words that have a reading in kana can be practised.
+function myItems() {
+  return Object.values(progress.custom || {})
+    .filter(e => !e.deleted && /^[\u3041-\u3096\u30a1-\u30fc\s]+$/.test(e.kana))
+    .map(e => ({
+      kana: e.kana, english: e.english, mine: true,
+      romaji: e.romaji || toRomaji(e.kana),
+      kanji: kanjiOf(e.word).length ? e.word : undefined,
+    }));
+}
 
 // Marks which characters of each list belong to their longest common subsequence.
 function matchSigns(expected, typed) {
@@ -64,8 +97,19 @@ let checked = false;
 const el = id => document.getElementById(id);
 const keyFor = text => `${direction}:${text}`;
 const isKanjiMode = () => direction in KANJI_SETS;
-const pool = () => KANJI_SETS[direction] ||
-  WORDS.filter(w => filter === 'both' || isKatakana(w.kana) === (filter === 'katakana'));
+function pool() {
+  const mine = myItems();
+  const onlyKanji = item => item.kanji && signsOf(item.kanji).length === 0;
+  if (isKanjiMode()) {
+    const added = mine.filter(w => w.kanji && (direction === 'words' ? onlyKanji(w) : !onlyKanji(w)));
+    const taken = new Set(added.map(w => w.kanji));
+    return [...added, ...KANJI_SETS[direction].filter(w => !taken.has(w.kanji))];
+  }
+  if (filter === 'mine') return mine;
+  const taken = new Set(mine.map(w => w.kana));
+  return [...mine, ...WORDS.filter(w => !taken.has(w.kana))]
+    .filter(w => filter === 'both' || isKatakana(w.kana) === (filter === 'katakana'));
+}
 // What is tracked as weak or known: the kanji in kanji modes, otherwise the kana.
 const unitsOf = item => (isKanjiMode() ? kanjiOf(item.kanji) : signsOf(item.kana));
 const idOf = item => item.kanji || item.kana;
@@ -81,13 +125,14 @@ function save() {
 function weightOf(item) {
   const weak = [...new Set(unitsOf(item))]
     .reduce((sum, s) => sum + Math.min(progress.signs[keyFor(s)] || 0, MAX_WEIGHT), 0);
-  return (isKatakana(item.kana) ? LOANWORD_WEIGHT : 1) * (1 + weak);
+  const base = item.mine ? MY_WORD_WEIGHT : isKatakana(item.kana) ? LOANWORD_WEIGHT : 1;
+  return base * (1 + weak);
 }
 
 function pickNext() {
   const items = pool();
   const gap = Math.min(HISTORY_SIZE, Math.floor(items.length / 2));
-  const seen = new Set(progress.seen.slice(-gap));
+  const seen = new Set(gap ? progress.seen.slice(-gap) : []);
   const fresh = items.filter(w => !seen.has(idOf(w)));
   const weights = fresh.map(weightOf);
   let roll = Math.random() * weights.reduce((sum, w) => sum + w, 0);
@@ -142,7 +187,19 @@ function showStats() {
   ].filter(Boolean).join('\n');
 }
 
+function showEmpty() {
+  current = null;
+  el('prompt').textContent = 'No words of yours yet';
+  el('meaning').textContent = 'Add some with a kana reading in the Dictionary tab.';
+  el('feedback').innerHTML = '';
+  el('answer').value = '';
+  el('keyboard').hidden = true;
+  el('scripts').hidden = false;
+  showStats();
+}
+
 function show(item) {
+  if (!item) { showEmpty(); return; }
   current = item;
   checked = false;
   progress = { ...progress, seen: [...progress.seen, idOf(item)].slice(-HISTORY_SIZE) };
@@ -164,6 +221,7 @@ function show(item) {
 }
 
 function check() {
+  if (!current) return;
   if (checked) { show(pickNext()); return; }
   const answer = el('answer').value.trim();
   if (!answer) return;
@@ -175,7 +233,7 @@ function check() {
   const yours = direction === 'write' && !result.correct
     ? `<p>You wrote: <span class="big" lang="ja">${paint(result.typed, typedOk)}</span></p>` : '';
   el('feedback').innerHTML = verdict + yours +
-    `<p>Answer: <span class="big" lang="ja">${paint(result.expected, expectedOk)}</span> ${current.romaji}</p><p>Meaning: <strong>${current.english}</strong></p>`;
+    `<p>Answer: <span class="big" lang="ja">${paint(result.expected, expectedOk)}</span> ${escapeHtml(current.romaji)}</p><p>Meaning: <strong>${escapeHtml(current.english)}</strong></p>`;
   el('meaning').textContent = current.english;
   el('check').textContent = 'Next';
   showStats();
@@ -227,6 +285,9 @@ el('reset').addEventListener('click', () => {
 
 show(pickNext());
 
+// Words added since the empty screen was shown should appear.
+if (typeof window !== 'undefined') window.addEventListener?.('hashchange', () => { if (!current) show(pickNext()); });
+
 // Used by sync.js. Setting does not announce a save, so it cannot loop.
 if (typeof window !== 'undefined') {
   window.kanaProgress = {
@@ -234,7 +295,7 @@ if (typeof window !== 'undefined') {
     set(next) {
       progress = next;
       try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch { /* already reported */ }
-      showStats();
+      if (current) showStats(); else show(pickNext());
       document.dispatchEvent?.(new Event('progress-loaded'));
     },
     saveWord(id, entry) {
