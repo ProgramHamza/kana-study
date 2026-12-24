@@ -35,6 +35,11 @@
   #answer { width:100%; font-size:24px; padding:12px 14px; margin-bottom:12px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
   .row[hidden] { display:none; }
   .big { font-size:28px; }
+  #wordForm input:not([type="checkbox"]), #search { width:100%; font:inherit; padding:10px 12px; margin-bottom:8px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:8px; }
+  #wordForm[hidden] { display:none; }
+  #entries { list-style:none; padding:0; }
+  #entries li { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--line); }
+  #entries .word { font-size:22px; margin-right:10px; }
   .good { color:var(--good); }
   .bad { color:var(--accent); }
   .big .bad { text-decoration:underline; text-underline-offset:6px; }
@@ -49,6 +54,7 @@
   <a href="#hiragana">Hiragana</a>
   <a href="#katakana">Katakana</a>
   <a href="#kanji">Kanji</a>
+  <a href="#dictionary">Dictionary</a>
 </nav>
 <main>
   <section id="page-type">
@@ -97,6 +103,7 @@
   <section id="page-hiragana" hidden></section>
   <section id="page-katakana" hidden></section>
   <section id="page-kanji" hidden></section>
+  <section id="page-dictionary" hidden></section>
 </main>
 <script>
 // Each entry is "kana:romaji[,other spellings]"; "_" is an empty cell. Katakana is derived from hiragana.
@@ -209,7 +216,7 @@ function buildChart(id) {
 }
 
 function showPage() {
-  const id = ['practice', 'hiragana', 'katakana', 'kanji'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
+  const id = ['practice', 'hiragana', 'katakana', 'kanji', 'dictionary'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
   document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== 'page-' + id; });
   document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + id));
 }
@@ -237,15 +244,16 @@ buildChart('katakana');
 showPage();
 update();
 </script>
-<script src="words.js?v=7"></script>
-<script src="vocab-native.js?v=7"></script>
-<script src="vocab-hiragana.js?v=7"></script>
-<script src="vocab-katakana.js?v=7"></script>
-<script src="words-more.js?v=7"></script>
-<script src="kanji-words.js?v=7"></script>
-<script src="practice.js?v=7"></script>
-<script src="merge.js?v=7"></script>
-<script type="module" src="sync.js?v=7"></script>
-<script src="kanji.js?v=7"></script>
+<script src="words.js?v=8"></script>
+<script src="vocab-native.js?v=8"></script>
+<script src="vocab-hiragana.js?v=8"></script>
+<script src="vocab-katakana.js?v=8"></script>
+<script src="words-more.js?v=8"></script>
+<script src="kanji-words.js?v=8"></script>
+<script src="practice.js?v=8"></script>
+<script src="merge.js?v=8"></script>
+<script src="dictionary.js?v=8"></script>
+<script type="module" src="sync.js?v=8"></script>
+<script src="kanji.js?v=8"></script>
 </body>
 </html>

@@ -45,7 +45,7 @@ function grade(item, answer, direction) {
   return { expected, typed, correct: typed.join('') === expected.join('') };
 }
 
-const emptyProgress = () => ({ signs: {}, runs: {}, words: {}, seen: [], days: {} });
+const emptyProgress = () => ({ signs: {}, runs: {}, words: {}, seen: [], days: {}, custom: {} });
 
 function loadProgress() {
   try {
@@ -219,8 +219,8 @@ el('answer').addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.isComposing) check();
 });
 el('reset').addEventListener('click', () => {
-  if (!confirm('Forget all practice progress?')) return;
-  progress = { ...emptyProgress(), resetAt: Date.now() };
+  if (!confirm('Forget all practice progress? Your dictionary words are kept.')) return;
+  progress = { ...emptyProgress(), custom: progress.custom, resetAt: Date.now() }; // your words stay
   save();
   show(pickNext());
 });
@@ -235,6 +235,11 @@ if (typeof window !== 'undefined') {
       progress = next;
       try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch { /* already reported */ }
       showStats();
+      document.dispatchEvent?.(new Event('progress-loaded'));
+    },
+    saveWord(id, entry) {
+      progress = { ...progress, custom: { ...progress.custom, [id]: entry } };
+      save();
     },
   };
 }
