@@ -47,6 +47,7 @@
   <a href="#practice">Practice</a>
   <a href="#hiragana">Hiragana</a>
   <a href="#katakana">Katakana</a>
+  <a href="#kanji">Kanji</a>
 </nav>
 <main>
   <section id="page-type">
@@ -88,6 +89,7 @@
   </section>
   <section id="page-hiragana" hidden></section>
   <section id="page-katakana" hidden></section>
+  <section id="page-kanji" hidden></section>
 </main>
 <script>
 // Each entry is "kana:romaji[,other spellings]"; "_" is an empty cell. Katakana is derived from hiragana.
@@ -200,7 +202,7 @@ function buildChart(id) {
 }
 
 function showPage() {
-  const id = ['practice', 'hiragana', 'katakana'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
+  const id = ['practice', 'hiragana', 'katakana', 'kanji'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
   document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== 'page-' + id; });
   document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + id));
 }
@@ -228,11 +230,12 @@ buildChart('katakana');
 showPage();
 update();
 </script>
-<script src="words.js?v=4"></script>
-<script src="vocab-native.js?v=4"></script>
-<script src="vocab-hiragana.js?v=4"></script>
-<script src="vocab-katakana.js?v=4"></script>
-<script src="words-more.js?v=4"></script>
-<script src="practice.js?v=4"></script>
+<script src="words.js?v=5"></script>
+<script src="vocab-native.js?v=5"></script>
+<script src="vocab-hiragana.js?v=5"></script>
+<script src="vocab-katakana.js?v=5"></script>
+<script src="words-more.js?v=5"></script>
+<script src="practice.js?v=5"></script>
+<script src="kanji.js?v=5"></script>
 </body>
 </html>
