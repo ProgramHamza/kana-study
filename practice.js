@@ -140,7 +140,7 @@ function check() {
   const yours = direction === 'write' && !result.correct
     ? `<p>You wrote: <span class="big" lang="ja">${paint(result.typed, typedOk)}</span></p>` : '';
   el('feedback').innerHTML = verdict + yours +
-    `<p>Answer: <span class="big" lang="ja">${paint(result.expected, expectedOk)}</span> ${current.romaji}</p>`;
+    `<p>Answer: <span class="big" lang="ja">${paint(result.expected, expectedOk)}</span> ${current.romaji}</p><p>Meaning: <strong>${current.english}</strong></p>`;
   el('meaning').textContent = current.english;
   el('check').textContent = 'Next';
   showStats();
