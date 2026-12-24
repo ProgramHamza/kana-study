@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kana study</title>
 <style>
-  :root { --bg:#faf8f4; --card:#fff; --ink:#1d1b18; --muted:#726c62; --line:#e4ded3; --accent:#b8362b; }
+  :root { --bg:#faf8f4; --card:#fff; --ink:#1d1b18; --muted:#726c62; --line:#e4ded3; --accent:#b8362b; --good:#1f7a3d; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#161514; --card:#201f1d; --ink:#f1ede6; --muted:#a39d92; --line:#35322e; --accent:#ff7b6b; }
+    :root { --bg:#161514; --card:#201f1d; --ink:#f1ede6; --muted:#a39d92; --line:#35322e; --accent:#ff7b6b; --good:#6fd08c; }
   }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
@@ -31,11 +31,20 @@
   .tile .kana { font-size:30px; }
   .tile small { color:var(--accent); font-size:13px; visibility:hidden; }
   .tile.open small { visibility:visible; }
+  #prompt { font-size:30px; margin:20px 0 0; }
+  #answer { width:100%; font-size:24px; padding:12px 14px; margin-bottom:12px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
+  .big { font-size:28px; }
+  .good { color:var(--good); }
+  .bad { color:var(--accent); }
+  .big .bad { text-decoration:underline; text-underline-offset:6px; }
+  .keys { display:grid; grid-auto-flow:column; grid-template-rows:repeat(5,auto); grid-auto-columns:1fr; gap:4px; margin-bottom:12px; }
+  .keys button { padding:8px 0; font-size:20px; }
 </style>
 </head>
 <body>
 <nav>
   <a href="#type">Type</a>
+  <a href="#practice">Practice</a>
   <a href="#hiragana">Hiragana</a>
   <a href="#katakana">Katakana</a>
 </nav>
@@ -53,6 +62,29 @@
       <label id="longLabel"><input type="checkbox" id="long" checked> Double vowel becomes ー</label>
     </div>
     <p class="hint">Small っ: double the consonant (kitte). ん: n, or nn before a vowel. Particles are typed as written: ha for は, wo for を, he for へ. Long mark: - . Small kana: xa, xya, xtsu. ティ: thi. This converts sounds to kana, it does not translate meaning.</p>
+  </section>
+  <section id="page-practice" hidden>
+    <div class="row">
+      <button type="button" data-direction="write" aria-pressed="true">Romaji → kana</button>
+      <button type="button" data-direction="read" aria-pressed="false">Kana → romaji</button>
+    </div>
+    <div class="row">
+      <button type="button" data-filter="both" aria-pressed="true">Both</button>
+      <button type="button" data-filter="hiragana" aria-pressed="false">Hiragana</button>
+      <button type="button" data-filter="katakana" aria-pressed="false">Katakana</button>
+    </div>
+    <p id="prompt" class="kana"></p>
+    <p id="meaning" class="hint"></p>
+    <input id="answer" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Your answer">
+    <div class="row">
+      <button type="button" id="check">Check</button>
+      <button type="button" id="skip">Skip</button>
+    </div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="keyboard"></div>
+    <p id="stats" class="hint"></p>
+    <p id="saveNote" class="hint">Progress is saved in this browser only.</p>
+    <button type="button" id="reset">Reset progress</button>
   </section>
   <section id="page-hiragana" hidden></section>
   <section id="page-katakana" hidden></section>
@@ -168,7 +200,7 @@ function buildChart(id) {
 }
 
 function showPage() {
-  const id = ['hiragana', 'katakana'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
+  const id = ['practice', 'hiragana', 'katakana'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
   document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== 'page-' + id; });
   document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + id));
 }
@@ -196,5 +228,7 @@ buildChart('katakana');
 showPage();
 update();
 </script>
+<script src="words.js"></script>
+<script src="practice.js"></script>
 </body>
 </html>
