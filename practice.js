@@ -1,4 +1,4 @@
-// Practice page. Uses WORDS (words.js) and convert, toKatakana, parseRows, BASIC, VOICED (index.html).
+// Practice page. Uses WORDS (words.js), KANJI_WORDS and KANJI_MIXED (kanji-words.js) and convert, toKatakana, parseRows, BASIC, VOICED (index.html).
 const STORE_KEY = 'kana-practice-v1';
 const KNOWN_STREAK = 3;        // a sign is known after this many right in a row
 const MISS_WEIGHT = 3;         // how much one miss adds to a sign
@@ -9,6 +9,8 @@ const LOANWORD_WEIGHT = 0.3;   // katakana loanwords come up less often than nat
 const isKatakana = text => /[\u30a1-\u30fa]/.test(text);
 const signsOf = text => [...text].filter(c => /[\u3041-\u3096\u30a1-\u30fa\u30fc]/.test(c));
 const squash = text => text.toLowerCase().replace(/[^a-z]/g, '');
+const kanjiOf = text => [...text].filter(c => /[\u4e00-\u9fff]/.test(c));
+const KANJI_SETS = { words: KANJI_WORDS, mixed: KANJI_MIXED };
 
 // Marks which characters of each list belong to their longest common subsequence.
 function matchSigns(expected, typed) {
@@ -61,17 +63,23 @@ let checked = false;
 
 const el = id => document.getElementById(id);
 const keyFor = text => `${direction}:${text}`;
-const pool = () => WORDS.filter(w => filter === 'both' || isKatakana(w.kana) === (filter === 'katakana'));
+const isKanjiMode = () => direction in KANJI_SETS;
+const pool = () => KANJI_SETS[direction] ||
+  WORDS.filter(w => filter === 'both' || isKatakana(w.kana) === (filter === 'katakana'));
+// What is tracked as weak or known: the kanji in kanji modes, otherwise the kana.
+const unitsOf = item => (isKanjiMode() ? kanjiOf(item.kanji) : signsOf(item.kana));
+const idOf = item => item.kanji || item.kana;
 const today = () => new Date().toLocaleDateString('sv');
 
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); }
   catch { el('saveNote').textContent = 'This browser is not saving your progress.'; }
+  document.dispatchEvent?.(new Event('progress-saved'));
 }
 
 // Words with weak signs come up more; the same word does not come back for a long time.
 function weightOf(item) {
-  const weak = [...new Set(signsOf(item.kana))]
+  const weak = [...new Set(unitsOf(item))]
     .reduce((sum, s) => sum + Math.min(progress.signs[keyFor(s)] || 0, MAX_WEIGHT), 0);
   return (isKatakana(item.kana) ? LOANWORD_WEIGHT : 1) * (1 + weak);
 }
@@ -80,7 +88,7 @@ function pickNext() {
   const items = pool();
   const gap = Math.min(HISTORY_SIZE, Math.floor(items.length / 2));
   const seen = new Set(progress.seen.slice(-gap));
-  const fresh = items.filter(w => !seen.has(w.kana));
+  const fresh = items.filter(w => !seen.has(idOf(w)));
   const weights = fresh.map(weightOf);
   let roll = Math.random() * weights.reduce((sum, w) => sum + w, 0);
   return fresh[weights.findIndex(w => (roll -= w) <= 0)] || fresh[fresh.length - 1];
@@ -90,10 +98,12 @@ function record(item, result) {
   const { expectedOk } = matchSigns(result.expected, result.typed);
   const signs = { ...progress.signs };
   const runs = { ...progress.runs };
-  result.expected.forEach((sign, i) => {
+  const units = unitsOf(item);
+  const unitOk = isKanjiMode() ? units.map(() => result.correct) : expectedOk;
+  units.forEach((sign, i) => {
     const key = keyFor(sign);
-    signs[key] = expectedOk[i] ? Math.max(0, (signs[key] || 0) - 1) : (signs[key] || 0) + MISS_WEIGHT;
-    runs[key] = expectedOk[i] ? (runs[key] || 0) + 1 : 0;
+    signs[key] = unitOk[i] ? Math.max(0, (signs[key] || 0) - 1) : (signs[key] || 0) + MISS_WEIGHT;
+    runs[key] = unitOk[i] ? (runs[key] || 0) + 1 : 0;
   });
   const day = progress.days[today()] || { answered: 0, correct: 0 };
   const right = result.correct ? 1 : 0;
@@ -101,7 +111,7 @@ function record(item, result) {
     ...progress,
     signs,
     runs,
-    words: result.correct ? { ...progress.words, [keyFor(item.kana)]: { right: true } } : progress.words,
+    words: result.correct ? { ...progress.words, [keyFor(idOf(item))]: { right: true } } : progress.words,
     days: { ...progress.days, [today()]: { answered: day.answered + 1, correct: day.correct + right } },
   };
   save();
@@ -110,7 +120,7 @@ function record(item, result) {
 const paint = (signs, ok) => signs.map((s, i) => `<span class="${ok[i] ? 'good' : 'bad'}">${s}</span>`).join('');
 
 function showStats() {
-  const signs = [...new Set(pool().flatMap(w => signsOf(w.kana)))];
+  const signs = [...new Set(pool().flatMap(unitsOf))];
   const known = signs.filter(s => (progress.runs[keyFor(s)] || 0) >= KNOWN_STREAK).length;
   const wordsRight = Object.keys(progress.words)
     .filter(key => key.startsWith(direction + ':') && progress.words[key].right !== false).length;
@@ -127,7 +137,7 @@ function showStats() {
   el('stats').textContent = [
     `Today: ${now.answered} answers, ${percent(now.correct, now.answered)}% right`,
     `All time: ${total} answers, ${percent(correct, total)}% right, ${days.length} days practised`,
-    `Signs you know: ${known} of ${signs.length} · words you got right: ${wordsRight}`,
+    `${isKanjiMode() ? 'Kanji' : 'Signs'} you know: ${known} of ${signs.length} · words you got right: ${wordsRight}`,
     weak.length ? `Practising most: ${weak.join(' ')}` : '',
   ].filter(Boolean).join('\n');
 }
@@ -135,16 +145,17 @@ function showStats() {
 function show(item) {
   current = item;
   checked = false;
-  progress = { ...progress, seen: [...progress.seen, item.kana].slice(-HISTORY_SIZE) };
+  progress = { ...progress, seen: [...progress.seen, idOf(item)].slice(-HISTORY_SIZE) };
   save();
   const writing = direction === 'write';
-  el('prompt').textContent = writing ? item.romaji : item.kana;
+  el('prompt').textContent = writing ? item.romaji : idOf(item);
   el('prompt').lang = writing ? 'en' : 'ja';
   el('meaning').textContent = writing ? item.english : '';
   el('answer').value = '';
   el('answer').placeholder = writing
     ? `Write it in ${isKatakana(item.kana) ? 'katakana' : 'hiragana'}`
-    : 'Write it in romaji';
+    : isKanjiMode() ? 'Reading in romaji or kana' : 'Write it in romaji';
+  el('scripts').hidden = isKanjiMode();
   el('feedback').innerHTML = '';
   el('check').textContent = 'Check';
   el('keyboard').hidden = !writing;
@@ -209,9 +220,21 @@ el('answer').addEventListener('keydown', event => {
 });
 el('reset').addEventListener('click', () => {
   if (!confirm('Forget all practice progress?')) return;
-  progress = emptyProgress();
-  try { localStorage.removeItem(STORE_KEY); } catch { /* nothing was stored */ }
+  progress = { ...emptyProgress(), resetAt: Date.now() };
+  save();
   show(pickNext());
 });
 
 show(pickNext());
+
+// Used by sync.js. Setting does not announce a save, so it cannot loop.
+if (typeof window !== 'undefined') {
+  window.kanaProgress = {
+    get: () => progress,
+    set(next) {
+      progress = next;
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch { /* already reported */ }
+      showStats();
+    },
+  };
+}

@@ -33,6 +33,7 @@
   .tile.open small { visibility:visible; }
   #prompt { font-size:30px; margin:20px 0 0; }
   #answer { width:100%; font-size:24px; padding:12px 14px; margin-bottom:12px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
+  .row[hidden] { display:none; }
   .big { font-size:28px; }
   .good { color:var(--good); }
   .bad { color:var(--accent); }
@@ -65,11 +66,17 @@
     <p class="hint">Small っ: double the consonant (kitte). ん: n, or nn before a vowel. Particles are typed as written: ha for は, wo for を, he for へ. Long mark: - . Small kana: xa, xya, xtsu. ティ: thi. This converts sounds to kana, it does not translate meaning.</p>
   </section>
   <section id="page-practice" hidden>
+    <div class="row" id="account" hidden>
+      <button type="button" id="signIn">Sign in with Google</button>
+      <span id="syncStatus" class="hint" aria-live="polite"></span>
+    </div>
     <div class="row">
       <button type="button" data-direction="write" aria-pressed="true">Romaji → kana</button>
       <button type="button" data-direction="read" aria-pressed="false">Kana → romaji</button>
+      <button type="button" data-direction="words" aria-pressed="false">Kanji words</button>
+      <button type="button" data-direction="mixed" aria-pressed="false">Kanji + kana</button>
     </div>
-    <div class="row">
+    <div class="row" id="scripts">
       <button type="button" data-filter="both" aria-pressed="true">Both</button>
       <button type="button" data-filter="hiragana" aria-pressed="false">Hiragana</button>
       <button type="button" data-filter="katakana" aria-pressed="false">Katakana</button>
@@ -84,7 +91,7 @@
     <div id="feedback" aria-live="polite"></div>
     <div id="keyboard"></div>
     <p id="stats" class="hint" style="white-space:pre-line"></p>
-    <p id="saveNote" class="hint">Progress is saved in this browser only.</p>
+    <p id="saveNote" class="hint">Progress is saved in this browser, and in your account when signed in.</p>
     <button type="button" id="reset">Reset progress</button>
   </section>
   <section id="page-hiragana" hidden></section>
@@ -230,12 +237,15 @@ buildChart('katakana');
 showPage();
 update();
 </script>
-<script src="words.js?v=5"></script>
-<script src="vocab-native.js?v=5"></script>
-<script src="vocab-hiragana.js?v=5"></script>
-<script src="vocab-katakana.js?v=5"></script>
-<script src="words-more.js?v=5"></script>
-<script src="practice.js?v=5"></script>
-<script src="kanji.js?v=5"></script>
+<script src="words.js?v=7"></script>
+<script src="vocab-native.js?v=7"></script>
+<script src="vocab-hiragana.js?v=7"></script>
+<script src="vocab-katakana.js?v=7"></script>
+<script src="words-more.js?v=7"></script>
+<script src="kanji-words.js?v=7"></script>
+<script src="practice.js?v=7"></script>
+<script src="merge.js?v=7"></script>
+<script type="module" src="sync.js?v=7"></script>
+<script src="kanji.js?v=7"></script>
 </body>
 </html>
