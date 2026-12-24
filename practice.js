@@ -1,9 +1,10 @@
 // Practice page. Uses WORDS (words.js) and convert, toKatakana, parseRows, BASIC, VOICED (index.html).
 const STORE_KEY = 'kana-practice-v1';
-const LEARNED_STREAK = 2;   // right this many times in a row = learned
-const MISS_WEIGHT = 3;      // how much one miss adds to a sign
-const RECENT_GAP = 4;       // a word cannot come back sooner than this
-const RETRY_AFTER = 5;      // a missed word returns after this many cards
+const KNOWN_STREAK = 3;        // a sign is known after this many right in a row
+const MISS_WEIGHT = 3;         // how much one miss adds to a sign
+const MAX_WEIGHT = 9;
+const HISTORY_SIZE = 500;      // words shown recently are not shown again
+const LOANWORD_WEIGHT = 0.3;   // katakana loanwords come up less often than native words
 
 const isKatakana = text => /[\u30a1-\u30fa]/.test(text);
 const signsOf = text => [...text].filter(c => /[\u3041-\u3096\u30a1-\u30fa\u30fc]/.test(c));
@@ -42,12 +43,14 @@ function grade(item, answer, direction) {
   return { expected, typed, correct: typed.join('') === expected.join('') };
 }
 
+const emptyProgress = () => ({ signs: {}, runs: {}, words: {}, seen: [], days: {} });
+
 function loadProgress() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (saved && saved.signs && saved.words) return saved;
+    if (saved && saved.signs && saved.words) return { ...emptyProgress(), ...saved };
   } catch { /* storage blocked or damaged: start fresh */ }
-  return { signs: {}, words: {} };
+  return emptyProgress();
 }
 
 let progress = loadProgress();
@@ -55,64 +58,85 @@ let direction = 'write';
 let filter = 'both';
 let current = null;
 let checked = false;
-let recent = [];
-let retries = [];
-let turn = 0;
 
 const el = id => document.getElementById(id);
 const keyFor = text => `${direction}:${text}`;
 const pool = () => WORDS.filter(w => filter === 'both' || isKatakana(w.kana) === (filter === 'katakana'));
-const isLearned = item => (progress.words[keyFor(item.kana)]?.streak || 0) >= LEARNED_STREAK;
+const today = () => new Date().toLocaleDateString('sv');
 
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); }
+  catch { el('saveNote').textContent = 'This browser is not saving your progress.'; }
+}
+
+// Words with weak signs come up more; the same word does not come back for a long time.
 function weightOf(item) {
-  const signWeight = signsOf(item.kana).reduce((sum, s) => sum + (progress.signs[keyFor(s)] || 0), 0);
-  return (isLearned(item) ? 0.1 : 1) + signWeight;
+  const weak = [...new Set(signsOf(item.kana))]
+    .reduce((sum, s) => sum + Math.min(progress.signs[keyFor(s)] || 0, MAX_WEIGHT), 0);
+  return (isKatakana(item.kana) ? LOANWORD_WEIGHT : 1) * (1 + weak);
 }
 
 function pickNext() {
-  turn++;
   const items = pool();
-  const due = retries.find(r => r.turn <= turn && items.includes(r.item));
-  if (due) {
-    retries = retries.filter(r => r !== due);
-    return due.item;
-  }
-  const fresh = items.filter(w => !recent.includes(w));
-  let roll = Math.random() * fresh.reduce((sum, w) => sum + weightOf(w), 0);
-  return fresh.find(w => (roll -= weightOf(w)) <= 0) || fresh[fresh.length - 1];
+  const gap = Math.min(HISTORY_SIZE, Math.floor(items.length / 2));
+  const seen = new Set(progress.seen.slice(-gap));
+  const fresh = items.filter(w => !seen.has(w.kana));
+  const weights = fresh.map(weightOf);
+  let roll = Math.random() * weights.reduce((sum, w) => sum + w, 0);
+  return fresh[weights.findIndex(w => (roll -= w) <= 0)] || fresh[fresh.length - 1];
 }
 
 function record(item, result) {
   const { expectedOk } = matchSigns(result.expected, result.typed);
   const signs = { ...progress.signs };
+  const runs = { ...progress.runs };
   result.expected.forEach((sign, i) => {
-    const before = signs[keyFor(sign)] || 0;
-    signs[keyFor(sign)] = expectedOk[i] ? Math.max(0, before - 1) : before + MISS_WEIGHT;
+    const key = keyFor(sign);
+    signs[key] = expectedOk[i] ? Math.max(0, (signs[key] || 0) - 1) : (signs[key] || 0) + MISS_WEIGHT;
+    runs[key] = expectedOk[i] ? (runs[key] || 0) + 1 : 0;
   });
-  const streak = result.correct ? (progress.words[keyFor(item.kana)]?.streak || 0) + 1 : 0;
-  progress = { signs, words: { ...progress.words, [keyFor(item.kana)]: { streak } } };
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); }
-  catch { el('saveNote').textContent = 'This browser is not saving your progress.'; }
-  if (!result.correct) retries = [...retries.filter(r => r.item !== item), { item, turn: turn + RETRY_AFTER }];
+  const day = progress.days[today()] || { answered: 0, correct: 0 };
+  const right = result.correct ? 1 : 0;
+  progress = {
+    ...progress,
+    signs,
+    runs,
+    words: result.correct ? { ...progress.words, [keyFor(item.kana)]: { right: true } } : progress.words,
+    days: { ...progress.days, [today()]: { answered: day.answered + 1, correct: day.correct + right } },
+  };
+  save();
 }
 
 const paint = (signs, ok) => signs.map((s, i) => `<span class="${ok[i] ? 'good' : 'bad'}">${s}</span>`).join('');
 
 function showStats() {
-  const items = pool();
+  const signs = [...new Set(pool().flatMap(w => signsOf(w.kana)))];
+  const known = signs.filter(s => (progress.runs[keyFor(s)] || 0) >= KNOWN_STREAK).length;
+  const wordsRight = Object.keys(progress.words)
+    .filter(key => key.startsWith(direction + ':') && progress.words[key].right !== false).length;
   const weak = Object.entries(progress.signs)
     .filter(([key, weight]) => weight > 0 && key.startsWith(direction + ':'))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
     .map(([key]) => key.split(':')[1]);
-  el('stats').textContent = `Learned ${items.filter(isLearned).length} of ${items.length}` +
-    (weak.length ? ` · practising most: ${weak.join(' ')}` : '');
+  const days = Object.values(progress.days);
+  const total = days.reduce((sum, d) => sum + d.answered, 0);
+  const correct = days.reduce((sum, d) => sum + d.correct, 0);
+  const now = progress.days[today()] || { answered: 0, correct: 0 };
+  const percent = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
+  el('stats').textContent = [
+    `Today: ${now.answered} answers, ${percent(now.correct, now.answered)}% right`,
+    `All time: ${total} answers, ${percent(correct, total)}% right, ${days.length} days practised`,
+    `Signs you know: ${known} of ${signs.length} · words you got right: ${wordsRight}`,
+    weak.length ? `Practising most: ${weak.join(' ')}` : '',
+  ].filter(Boolean).join('\n');
 }
 
 function show(item) {
   current = item;
   checked = false;
-  recent = [...recent, item].slice(-RECENT_GAP);
+  progress = { ...progress, seen: [...progress.seen, item.kana].slice(-HISTORY_SIZE) };
+  save();
   const writing = direction === 'write';
   el('prompt').textContent = writing ? item.romaji : item.kana;
   el('prompt').lang = writing ? 'en' : 'ja';
@@ -161,7 +185,6 @@ function buildKeyboard(katakana) {
 
 function choose(attribute, button) {
   document.querySelectorAll(`[${attribute}]`).forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-  recent = [];
   show(pickNext());
 }
 
@@ -186,8 +209,7 @@ el('answer').addEventListener('keydown', event => {
 });
 el('reset').addEventListener('click', () => {
   if (!confirm('Forget all practice progress?')) return;
-  progress = { signs: {}, words: {} };
-  retries = [];
+  progress = emptyProgress();
   try { localStorage.removeItem(STORE_KEY); } catch { /* nothing was stored */ }
   show(pickNext());
 });

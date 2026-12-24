@@ -12,6 +12,7 @@
       WORDS.push({ romaji, kana, english });
     });
   };
+  add(NATIVE_VOCAB, 'hiragana');
   add(HIRAGANA_VOCAB, 'hiragana');
   add(KATAKANA_VOCAB, 'katakana');
 })();
