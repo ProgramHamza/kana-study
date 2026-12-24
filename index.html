@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kana study</title>
+<style>
+  :root { --bg:#faf8f4; --card:#fff; --ink:#1d1b18; --muted:#726c62; --line:#e4ded3; --accent:#b8362b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161514; --card:#201f1d; --ink:#f1ede6; --muted:#a39d92; --line:#35322e; --accent:#ff7b6b; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  main, nav { max-width:720px; margin:0 auto; padding:0 16px; }
+  nav { display:flex; gap:4px; padding-top:16px; border-bottom:1px solid var(--line); }
+  nav a { padding:10px 14px; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; }
+  nav a[aria-current] { color:var(--ink); border-color:var(--accent); }
+  main { padding-top:20px; padding-bottom:48px; }
+  button { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--bg); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  textarea, output { display:block; width:100%; min-height:120px; padding:14px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; }
+  textarea { font:18px/1.5 system-ui,sans-serif; resize:vertical; }
+  output { font-size:30px; white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0; }
+  .kana, output { font-family:"Yu Gothic","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif; }
+  .hint { color:var(--muted); font-size:14px; }
+  h2 { font-size:14px; font-weight:600; color:var(--muted); margin:24px 0 8px; }
+  .grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .grid.three { grid-template-columns:repeat(3,1fr); }
+  .tile { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:76px; padding:4px; }
+  .tile .kana { font-size:30px; }
+  .tile small { color:var(--accent); font-size:13px; visibility:hidden; }
+  .tile.open small { visibility:visible; }
+</style>
+</head>
+<body>
+<nav>
+  <a href="#type">Type</a>
+  <a href="#hiragana">Hiragana</a>
+  <a href="#katakana">Katakana</a>
+</nav>
+<main>
+  <section id="page-type">
+    <div class="row">
+      <button type="button" data-script="hiragana" aria-pressed="true">ひらがな Hiragana</button>
+      <button type="button" data-script="katakana" aria-pressed="false">カタカナ Katakana</button>
+    </div>
+    <textarea id="input" placeholder="Type romaji, e.g. konnichiwa" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Romaji"></textarea>
+    <output id="result" for="input" lang="ja"></output>
+    <div class="row">
+      <button type="button" id="copy">Copy</button>
+      <button type="button" id="clear">Clear</button>
+      <label id="longLabel"><input type="checkbox" id="long" checked> Double vowel becomes ー</label>
+    </div>
+    <p class="hint">Small っ: double the consonant (kitte). ん: n, or nn before a vowel. Particles are typed as written: ha for は, wo for を, he for へ. Long mark: - . Small kana: xa, xya, xtsu. ティ: thi. This converts sounds to kana, it does not translate meaning.</p>
+  </section>
+  <section id="page-hiragana" hidden></section>
+  <section id="page-katakana" hidden></section>
+</main>
+<script>
+// Each entry is "kana:romaji[,other spellings]"; "_" is an empty cell. Katakana is derived from hiragana.
+const BASIC = `あ:a い:i う:u え:e お:o
+か:ka き:ki く:ku け:ke こ:ko
+さ:sa し:shi,si す:su せ:se そ:so
+た:ta ち:chi,ti つ:tsu,tu て:te と:to
+な:na に:ni ぬ:nu ね:ne の:no
+は:ha ひ:hi ふ:fu,hu へ:he ほ:ho
+ま:ma み:mi む:mu め:me も:mo
+や:ya _ ゆ:yu _ よ:yo
+ら:ra り:ri る:ru れ:re ろ:ro
+わ:wa _ _ _ を:wo
+ん:n`;
+const VOICED = `が:ga ぎ:gi ぐ:gu げ:ge ご:go
+ざ:za じ:ji,zi ず:zu ぜ:ze ぞ:zo
+だ:da ぢ:ji,di づ:zu,du で:de ど:do
+ば:ba び:bi ぶ:bu べ:be ぼ:bo
+ぱ:pa ぴ:pi ぷ:pu ぺ:pe ぽ:po`;
+const COMBINED = `きゃ:kya きゅ:kyu きょ:kyo
+しゃ:sha,sya しゅ:shu,syu しょ:sho,syo
+ちゃ:cha,tya ちゅ:chu,tyu ちょ:cho,tyo
+にゃ:nya にゅ:nyu にょ:nyo
+ひゃ:hya ひゅ:hyu ひょ:hyo
+みゃ:mya みゅ:myu みょ:myo
+りゃ:rya りゅ:ryu りょ:ryo
+ぎゃ:gya ぎゅ:gyu ぎょ:gyo
+じゃ:ja,jya,zya じゅ:ju,jyu,zyu じょ:jo,jyo,zyo
+びゃ:bya びゅ:byu びょ:byo
+ぴゃ:pya ぴゅ:pyu ぴょ:pyo`;
+// Typing only: small kana and sounds used in foreign words.
+const EXTRA = `ぁ:xa,la ぃ:xi,li ぅ:xu,lu ぇ:xe,le ぉ:xo,lo ゃ:xya,lya ゅ:xyu,lyu ょ:xyo,lyo っ:xtsu,ltsu,xtu,ltu
+ふぁ:fa ふぃ:fi ふぇ:fe ふぉ:fo てぃ:thi でぃ:dhi とぅ:twu どぅ:dwu うぃ:wi うぇ:we しぇ:she じぇ:je ちぇ:che つぁ:tsa
+ゔぁ:va ゔぃ:vi ゔ:vu ゔぇ:ve ゔぉ:vo`;
+
+const parseRows = text => text.split('\n').map(row => row.split(' ').map(cell => {
+  if (cell === '_') return null;
+  const [kana, romaji] = cell.split(':');
+  return { kana, spellings: romaji.split(',') };
+}));
+
+const toKatakana = text => text.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+
+// Reverse order so the common kana wins a shared spelling (ji -> じ, not ぢ).
+const LOOKUP = new Map([BASIC, VOICED, COMBINED, EXTRA]
+  .flatMap(t => parseRows(t).flat()).filter(Boolean)
+  .flatMap(e => e.spellings.map(s => [s, e.kana]))
+  .reverse());
+
+const PUNCTUATION = { '.': '。', ',': '、', '?': '？', '!': '！', '-': 'ー' };
+const MACRONS = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ee', 'ō': 'ou' };
+
+// Returns [kana, number of romaji characters used] for the start of s.
+function nextKana(s) {
+  if (s[0] === 'n') {
+    if (s[1] === "'") return ['ん', 2];
+    if (s[1] === 'n') return ['ん', /[aiueoy]/.test(s[2] || '') ? 1 : 2];
+    if (!/[aiueoy]/.test(s[1] || '')) return ['ん', 1];
+  }
+  if (s[0] === 'm' && /[bp]/.test(s[1] || '')) return ['ん', 1];
+  if (/^([bcdfghjkpqrstvwz])\1/.test(s) || s.startsWith('tch')) return ['っ', 1];
+  for (let length = 4; length > 0; length--) {
+    const chunk = s.slice(0, length);
+    if (LOOKUP.has(chunk)) return [LOOKUP.get(chunk), chunk.length];
+  }
+  return [PUNCTUATION[s[0]] || s[0], 1];
+}
+
+function convert(romaji, script, useLongMark) {
+  const katakana = script === 'katakana';
+  let text = romaji.toLowerCase().replace(/[āīūēō]/g, c => (katakana && c === 'ō' ? 'o-' : MACRONS[c]));
+  if (katakana && useLongMark) text = text.replace(/([aiueo])\1/g, '$1-');
+  let out = '';
+  for (let i = 0; i < text.length;) {
+    const [kana, used] = nextKana(text.slice(i));
+    out += kana;
+    i += used;
+  }
+  return katakana ? toKatakana(out) : out;
+}
+
+const $ = selector => document.querySelector(selector);
+let script = 'hiragana';
+
+function update() {
+  $('#result').textContent = convert($('#input').value, script, $('#long').checked);
+  $('#longLabel').hidden = script !== 'katakana';
+}
+
+function buildChart(id) {
+  const section = $('#page-' + id);
+  const showKana = k => (id === 'katakana' ? toKatakana(k) : k);
+  const grid = (title, data, extraClass) => `<h2>${title}</h2><div class="grid ${extraClass}">` +
+    parseRows(data).flat().map(e => e
+      ? `<button type="button" class="tile"><span class="kana" lang="ja">${showKana(e.kana)}</span><small>${e.spellings[0]}</small></button>`
+      : '<span></span>').join('') + '</div>';
+  section.innerHTML =
+    '<div class="row"><button type="button" data-all="show">Show all</button><button type="button" data-all="hide">Hide all</button></div>' +
+    '<p class="hint">Say the sound, then tap the sign to check.</p>' +
+    grid('Basic', BASIC, '') + grid('With ゛ and ゜', VOICED, '') + grid('Combined', COMBINED, 'three');
+  section.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const tiles = button.dataset.all ? section.querySelectorAll('.tile') : [button];
+    tiles.forEach(tile => {
+      const open = button.dataset.all ? button.dataset.all === 'show' : !tile.classList.contains('open');
+      tile.classList.toggle('open', open);
+    });
+  });
+}
+
+function showPage() {
+  const id = ['hiragana', 'katakana'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'type';
+  document.querySelectorAll('section').forEach(s => { s.hidden = s.id !== 'page-' + id; });
+  document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + id));
+}
+
+document.querySelectorAll('[data-script]').forEach(button => button.addEventListener('click', () => {
+  script = button.dataset.script;
+  document.querySelectorAll('[data-script]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+  update();
+}));
+$('#input').addEventListener('input', update);
+$('#long').addEventListener('change', update);
+$('#clear').addEventListener('click', () => { $('#input').value = ''; update(); $('#input').focus(); });
+$('#copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('#result').textContent);
+    $('#copy').textContent = 'Copied';
+  } catch {
+    $('#copy').textContent = 'Copy failed, select the text';
+  }
+  setTimeout(() => { $('#copy').textContent = 'Copy'; }, 1500);
+});
+window.addEventListener('hashchange', showPage);
+buildChart('hiragana');
+buildChart('katakana');
+showPage();
+update();
+</script>
+</body>
+</html>
